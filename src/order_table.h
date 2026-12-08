@@ -45,7 +45,8 @@ struct OrderTable{
   }
 
   void push_back(Level& level , OrderId id){
-
+    
+    table[id].live = 1;
     table[id].next = NONE;
     table[id].prev = level.tail;
 
@@ -80,6 +81,8 @@ struct OrderTable{
   }
 
   void remove(Level& level , OrderId id){
+
+    table[id].live = 0;
     unlink(level , id);
     free_slot(id);
   }

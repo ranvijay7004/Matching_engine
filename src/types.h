@@ -13,7 +13,8 @@ constexpr OrderId NONE = 0xFFFFFFFF;
 struct Order{
 
   Price price;
-  uint8_t side;
+  uint8_t side; //1 == ask & 0 == bid
+  uint8_t live;
   Qty qty;
   OrderId prev;
   OrderId next;

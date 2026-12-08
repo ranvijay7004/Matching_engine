@@ -1,39 +1,32 @@
-#include "types.h"
-#include "order_table.h"
+#include "engine.h"
 
 using namespace exchange::core;
 
 int main(){
+   
+  engine e(8);
 
-  OrderTable t(8);
-  std::vector<Level> level(200);
+  OrderId a = e.orders.allocate();
+  e.orders.table[a].side = 1;
+  e.orders.table[a].price = 101;
+  e.orders.push_back(e.book.asks[101] , a);
 
-  OrderId a = t.allocate();
-  t.table[a].price = 100;
-  t.push_back(level[100] , a);
+  OrderId b  = e.orders.allocate();
+  e.orders.table[b].side = 1;
+  e.orders.table[b].price = 102;
+  e.orders.push_back(e.book.asks[102] , b);
 
-  OrderId b = t.allocate();
-  t.table[b].price = 100;
-  t.push_back(level[100] , b);
+  e.book.best_ask = 101;
 
-  OrderId c = t.allocate();
-  t.table[c].price = 100;
-  t.push_back(level[100] , c);
- 
-  t.remove(level[100] , b);
+  e.cancel(a);
 
-  assert(t.table[0].next == 2);
-  assert(level[100].tail == 2);
-  assert(level[100].head == 0);
+  assert(e.book.best_ask == 102);
+  assert(e.orders.table[a].live == 0);
 
-  t.remove(level[100] , a);
+  e.cancel(b);
 
-  assert(level[100].tail == 2);
-  assert(level[100].head == 2);
-
-  t.remove(level[100] , c);
-
-  assert(level[100].head == NONE);
-  assert(level[100].tail == NONE);
-
+  assert(e.book.best_ask == 65536);
+  
+  e.cancel(b);
 }
+
