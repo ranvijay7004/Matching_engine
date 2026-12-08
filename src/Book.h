@@ -1,13 +1,15 @@
 #pragma once
 
 #include <vector>
-#include "types.h"
+#include "Types.h"
 
 namespace exchange::core{
 
-  constexpr std::size_t PRICE_LEVEL = 65536;
-  constexpr int32_t NO_ASK = 65536;
-  constexpr int32_t NO_BID = -1;
+constexpr int32_t PRICE_LEVEL = 65536;
+constexpr int32_t NO_ASK = 65536;
+constexpr int32_t NO_BID = -1;
+constexpr Price MAX_PRICE = PRICE_LEVEL - 1;
+constexpr Price MIN_PRICE = 0;
 
 struct Book{
 

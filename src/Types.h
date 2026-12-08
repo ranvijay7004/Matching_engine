@@ -31,4 +31,13 @@ struct Level{
 
 static_assert(sizeof(Level) == 8);
 
+struct Trade{
+
+  Price price;
+  Qty qty;
+  OrderId buy_id;
+  OrderId sell_id;
+};
+
+static_assert(sizeof(Trade) == 16);
 }
