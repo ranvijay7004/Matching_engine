@@ -9,6 +9,13 @@ using namespace exchange::core;
 //   1. SETUP   a fresh engine and some resting orders
 //   2. ACT     submit or cancel something
 //   3. CHECK   assert exactly what the book should look like now
+//
+// An OrderId is (generation | slot). To look at the order itself we first
+// take the slot out of the id, which is what ord() does.
+ 
+static Order& ord(Engine& e, OrderId id) {
+    return e.orders.table[id_slot(id)];
+}
  
 static void test_empty_book() {
     Engine e(16);
@@ -21,9 +28,9 @@ static void test_orders_that_do_not_cross_just_rest() {
     OrderId b = e.submit_buy(100, 5);
     OrderId s = e.submit_sell(101, 3);
  
-    assert(b != NONE && s != NONE);
-    assert(e.orders.table[b].live == 1);
-    assert(e.orders.table[s].live == 1);
+    assert(b != NO_ORDER && s != NO_ORDER);
+    assert(ord(e, b).live == 1);
+    assert(ord(e, s).live == 1);
     assert(e.book.best_bid == 100);
     assert(e.book.best_ask == 101);
 }
@@ -33,10 +40,10 @@ static void test_exact_cross_fills_both_sides() {
     OrderId b = e.submit_buy(100, 5);
     OrderId s = e.submit_sell(99, 5);
  
-    assert(b != NONE);
-    assert(s != NONE);
-    assert(e.orders.table[b].live == 0);
-    assert(e.orders.table[s].live == 0);
+    assert(b != NO_ORDER);
+    assert(s != NO_ORDER);
+    assert(ord(e, b).live == 0);
+    assert(ord(e, s).live == 0);
     assert(e.book.best_bid == NO_BID);
     assert(e.book.best_ask == NO_ASK);
  
@@ -53,10 +60,10 @@ static void test_exact_cross_sell_first() {
     OrderId s = e.submit_sell(99, 5);
     OrderId b = e.submit_buy(100, 5);
  
-    assert(s != NONE);
-    assert(b != NONE);
-    assert(e.orders.table[s].live == 0);
-    assert(e.orders.table[b].live == 0);
+    assert(s != NO_ORDER);
+    assert(b != NO_ORDER);
+    assert(ord(e, s).live == 0);
+    assert(ord(e, b).live == 0);
     assert(e.book.best_bid == NO_BID);
     assert(e.book.best_ask == NO_ASK);
  
@@ -80,10 +87,10 @@ static void test_partial_fill_resting_order_stays() {
     OrderId s = e.submit_sell(101, 10);
     OrderId b = e.submit_buy(101, 4);
  
-    assert(b != NONE);
-    assert(e.orders.table[b].live == 0);
-    assert(e.orders.table[s].live == 1);
-    assert(e.orders.table[s].qty == 6);
+    assert(b != NO_ORDER);
+    assert(ord(e, b).live == 0);
+    assert(ord(e, s).live == 1);
+    assert(ord(e, s).qty == 6);
     assert(e.book.best_ask == 101);
     assert(e.book.best_bid == NO_BID);
  
@@ -99,10 +106,10 @@ static void test_partial_fill_incoming_leftover_rests() {
     OrderId s = e.submit_sell(101, 3);
     OrderId b = e.submit_buy(101, 10);
  
-    assert(b != NONE);
-    assert(e.orders.table[b].qty == 7);
-    assert(e.orders.table[b].side == 0);
-    assert(e.orders.table[b].live == 1);
+    assert(b != NO_ORDER);
+    assert(ord(e, b).qty == 7);
+    assert(ord(e, b).side == 0);
+    assert(ord(e, b).live == 1);
     assert(e.book.best_ask == NO_ASK);
     assert(e.book.best_bid == 101);
  
@@ -118,11 +125,11 @@ static void test_time_priority_same_price() {
     OrderId b = e.submit_sell(101, 5);
     e.submit_buy(101, 5);
  
-    assert(e.orders.table[a].live == 0);
-    assert(e.orders.table[b].live == 1);
-    assert(e.orders.table[b].qty == 5);
-    assert(e.book.asks[101].head == b);
-    assert(e.book.asks[101].tail == b);
+    assert(ord(e, a).live == 0);
+    assert(ord(e, b).live == 1);
+    assert(ord(e, b).qty == 5);
+    assert(e.book.asks[101].head == id_slot(b));
+    assert(e.book.asks[101].tail == id_slot(b));
     assert(e.book.best_ask == 101);
 }
  
@@ -134,8 +141,8 @@ static void test_price_priority_cheaper_seller_first() {
  
     e.submit_buy(102, 5);
  
-    assert(e.orders.table[cheap].live == 0);
-    assert(e.orders.table[expensive].live == 1);
+    assert(ord(e, cheap).live == 0);
+    assert(ord(e, expensive).live == 1);
     assert(e.book.best_ask == 102);
 }
  
@@ -147,12 +154,12 @@ static void test_buy_sweeps_several_levels() {
  
     OrderId r = e.submit_buy(102, 10);
  
-    assert(r != NONE);
-    assert(e.orders.table[r].live == 0);
-    assert(e.orders.table[a].live == 0);
-    assert(e.orders.table[b].live == 0);
-    assert(e.orders.table[c].live == 1);
-    assert(e.orders.table[c].qty == 2);
+    assert(r != NO_ORDER);
+    assert(ord(e, r).live == 0);
+    assert(ord(e, a).live == 0);
+    assert(ord(e, b).live == 0);
+    assert(ord(e, c).live == 1);
+    assert(ord(e, c).qty == 2);
     assert(e.book.best_ask == 102);
     assert(e.book.best_bid == NO_BID);
  
@@ -174,12 +181,12 @@ static void test_buy_sweeps_then_rests_leftover() {
  
     OrderId r = e.submit_buy(101, 10);
  
-    assert(r != NONE);
-    assert(e.orders.table[r].qty == 2);
-    assert(e.orders.table[r].price == 101);
+    assert(r != NO_ORDER);
+    assert(ord(e, r).qty == 2);
+    assert(ord(e, r).price == 101);
     assert(e.book.best_ask == 102);
     assert(e.book.best_bid == 101);
-    assert(e.orders.table[c].qty == 4);
+    assert(ord(e, c).qty == 4);
 }
  
 static void test_sell_sweeps_bids_then_rests_leftover() {
@@ -189,9 +196,9 @@ static void test_sell_sweeps_bids_then_rests_leftover() {
  
     OrderId r = e.submit_sell(99, 10);
  
-    assert(r != NONE);
-    assert(e.orders.table[r].qty == 2);
-    assert(e.orders.table[r].side == 1);
+    assert(r != NO_ORDER);
+    assert(ord(e, r).qty == 2);
+    assert(ord(e, r).side == 1);
     assert(e.book.best_bid == NO_BID);
     assert(e.book.best_ask == 99);
  
@@ -201,6 +208,80 @@ static void test_sell_sweeps_bids_then_rests_leftover() {
     assert(e.trades[0].buy_id == x && e.trades[0].sell_id == r);
     assert(e.trades[1].price == 99 && e.trades[1].qty == 3);
     assert(e.trades[1].buy_id == y && e.trades[1].sell_id == r);
+}
+ 
+static void test_market_buy_sweeps_and_discards_leftover() {
+    Engine e(16);
+    OrderId a = e.submit_sell(101, 5);
+    OrderId b = e.submit_sell(102, 3);
+ 
+    OrderId m = e.market_buy(10);
+ 
+    assert(m != NO_ORDER);
+    assert(ord(e, m).live == 0);
+    assert(ord(e, a).live == 0);
+    assert(ord(e, b).live == 0);
+ 
+    assert(e.trades.size() == 2);
+    assert(e.trades[0].price == 101 && e.trades[0].qty == 5);
+    assert(e.trades[1].price == 102 && e.trades[1].qty == 3);
+    assert(e.trades[0].buy_id == m && e.trades[1].buy_id == m);
+ 
+    // the 2 units that found no seller are thrown away, nothing rests
+    assert(e.book.best_ask == NO_ASK);
+    assert(e.book.best_bid == NO_BID);
+}
+ 
+static void test_market_sell_sweeps_and_discards_leftover() {
+    Engine e(16);
+    OrderId a = e.submit_buy(100, 5);
+    OrderId b = e.submit_buy(99, 3);
+ 
+    OrderId m = e.market_sell(10);
+ 
+    assert(m != NO_ORDER);
+    assert(ord(e, a).live == 0);
+    assert(ord(e, b).live == 0);
+    assert(e.trades.size() == 2);
+    assert(e.trades[0].price == 100 && e.trades[0].qty == 5);
+    assert(e.trades[1].price == 99 && e.trades[1].qty == 3);
+    assert(e.trades[0].sell_id == m && e.trades[1].sell_id == m);
+    assert(e.book.best_ask == NO_ASK);
+    assert(e.book.best_bid == NO_BID);
+}
+ 
+static void test_market_order_on_empty_book() {
+    Engine e(16);
+    OrderId m = e.market_buy(5);
+    OrderId n = e.market_sell(5);
+ 
+    assert(m != NO_ORDER && n != NO_ORDER);
+    assert(e.trades.empty());
+    assert(e.book.best_ask == NO_ASK);
+    assert(e.book.best_bid == NO_BID);
+    assert(ord(e, m).live == 0);
+}
+ 
+static void test_market_buy_partial_takes_only_what_it_needs() {
+    Engine e(16);
+    OrderId a = e.submit_sell(101, 5);
+    OrderId b = e.submit_sell(150, 5);
+ 
+    e.market_buy(7);
+ 
+    assert(ord(e, a).live == 0);
+    assert(ord(e, b).live == 1);
+    assert(ord(e, b).qty == 3);
+    assert(e.book.best_ask == 150);
+    assert(e.book.best_bid == NO_BID);
+}
+ 
+static void test_market_orders_give_slots_back() {
+    Engine e(2);
+    for (int i = 0; i < 10; ++i) {
+        assert(e.market_buy(1) != NO_ORDER);
+        assert(e.market_sell(1) != NO_ORDER);
+    }
 }
  
 static void test_trades_accumulate_until_cleared() {
@@ -221,12 +302,12 @@ static void test_filled_incoming_slot_is_given_back() {
     Engine e(2);
     OrderId s = e.submit_sell(101, 5);
     OrderId b = e.submit_buy(101, 5);
-    assert(s != NONE && b != NONE);
+    assert(s != NO_ORDER && b != NO_ORDER);
  
     // both slots are free again, so two new orders fit in a table of 2
     OrderId x = e.submit_sell(110, 1);
     OrderId y = e.submit_sell(111, 1);
-    assert(x != NONE && y != NONE);
+    assert(x != NO_ORDER && y != NO_ORDER);
 }
  
 static void test_cancel_from_the_middle() {
@@ -237,16 +318,16 @@ static void test_cancel_from_the_middle() {
  
     e.cancel(b);
  
-    assert(e.orders.table[b].live == 0);
-    assert(e.book.asks[101].head == a);
-    assert(e.book.asks[101].tail == c);
-    assert(e.orders.table[a].next == c);
-    assert(e.orders.table[c].prev == a);
+    assert(ord(e, b).live == 0);
+    assert(e.book.asks[101].head == id_slot(a));
+    assert(e.book.asks[101].tail == id_slot(c));
+    assert(ord(e, a).next == id_slot(c));
+    assert(ord(e, c).prev == id_slot(a));
     assert(e.book.best_ask == 101);
  
     e.submit_buy(101, 10);
-    assert(e.orders.table[a].live == 0);
-    assert(e.orders.table[c].live == 0);
+    assert(ord(e, a).live == 0);
+    assert(ord(e, c).live == 0);
     assert(e.book.best_ask == NO_ASK);
 }
  
@@ -287,11 +368,11 @@ static void test_cancel_twice_and_bad_ids_do_nothing() {
  
     e.cancel(a);
     e.cancel(a);
-    e.cancel(NONE);
-    e.cancel(1000000);
-    e.cancel(7);
+    e.cancel(NO_ORDER);
+    e.cancel(make_id(1000000, 0));
+    e.cancel(make_id(7, 0));
  
-    assert(e.orders.table[a].live == 0);
+    assert(ord(e, a).live == 0);
     assert(e.book.best_ask == NO_ASK);
  
     OrderId b = e.submit_sell(105, 2);
@@ -299,14 +380,16 @@ static void test_cancel_twice_and_bad_ids_do_nothing() {
     assert(b != c);
 }
  
-static void test_freed_slot_is_reused() {
+static void test_freed_slot_is_reused_with_a_new_generation() {
     Engine e(16);
     OrderId a = e.submit_sell(101, 5);
     e.cancel(a);
     OrderId b = e.submit_sell(105, 2);
  
-    assert(b == a);
-    assert(e.orders.table[b].price == 105);
+    assert(id_slot(b) == id_slot(a));
+    assert(id_generation(b) == id_generation(a) + 1);
+    assert(b != a);
+    assert(ord(e, b).price == 105);
     assert(e.book.best_ask == 105);
 }
  
@@ -314,15 +397,15 @@ static void test_table_full() {
     Engine e(2);
     OrderId a = e.submit_sell(101, 1);
     OrderId b = e.submit_sell(102, 1);
-    assert(a != NONE && b != NONE);
+    assert(a != NO_ORDER && b != NO_ORDER);
  
     OrderId c = e.submit_buy(50, 1);
-    assert(c == NONE);
+    assert(c == NO_ORDER);
     assert(e.book.best_bid == NO_BID);
  
     e.cancel(a);
     OrderId d = e.submit_buy(50, 1);
-    assert(d != NONE);
+    assert(d != NO_ORDER);
     assert(e.book.best_bid == 50);
 }
  
@@ -331,7 +414,7 @@ static void test_lowest_and_highest_prices() {
     OrderId lo = e.submit_buy(0, 1);
     OrderId hi = e.submit_sell(65535, 1);
  
-    assert(lo != NONE && hi != NONE);
+    assert(lo != NO_ORDER && hi != NO_ORDER);
     assert(e.book.best_bid == 0);
     assert(e.book.best_ask == 65535);
  
@@ -341,78 +424,81 @@ static void test_lowest_and_highest_prices() {
     assert(e.book.best_ask == NO_ASK);
 }
  
-static void test_market_buy_sweeps_and_discards_leftover() {
-    Engine e(16);
+// ---- the new part: ids with a generation ----
+ 
+static void test_id_packing_round_trip() {
+    OrderId id = make_id(9, 2);
+    assert(id == (OrderId(2) << 32 | 9));
+    assert(id_slot(id) == 9);
+    assert(id_generation(id) == 2);
+ 
+    OrderId big = make_id(0xFFFFFFFE, 0xFFFFFFFF);
+    assert(id_slot(big) == 0xFFFFFFFE);
+    assert(id_generation(big) == 0xFFFFFFFF);
+ 
+    assert(id_slot(NO_ORDER) == NONE);
+}
+ 
+static void test_first_id_has_generation_zero() {
+    Engine e(4);
     OrderId a = e.submit_sell(101, 5);
-    OrderId b = e.submit_sell(102, 3);
- 
-    OrderId m = e.market_buy(10);
- 
-    assert(m != NONE);
-    assert(e.orders.table[m].live == 0);
-    assert(e.orders.table[a].live == 0);
-    assert(e.orders.table[b].live == 0);
- 
-    assert(e.trades.size() == 2);
-    assert(e.trades[0].price == 101 && e.trades[0].qty == 5);
-    assert(e.trades[1].price == 102 && e.trades[1].qty == 3);
-    assert(e.trades[0].buy_id == m && e.trades[1].buy_id == m);
- 
-    // the 2 units that found no seller are thrown away, nothing rests
-    assert(e.book.best_ask == NO_ASK);
-    assert(e.book.best_bid == NO_BID);
+    assert(id_generation(a) == 0);
 }
  
-static void test_market_sell_sweeps_and_discards_leftover() {
-    Engine e(16);
-    OrderId a = e.submit_buy(100, 5);
-    OrderId b = e.submit_buy(99, 3);
+static void test_stale_cancel_after_cancel_does_not_hit_new_order() {
+    Engine e(1);
+    OrderId ann = e.submit_sell(101, 5);
+    e.cancel(ann);
+    OrderId bob = e.submit_sell(102, 3);
  
-    OrderId m = e.market_sell(10);
+    assert(id_slot(bob) == id_slot(ann));
+    assert(bob != ann);
  
-    assert(m != NONE);
-    assert(e.orders.table[a].live == 0);
-    assert(e.orders.table[b].live == 0);
-    assert(e.trades.size() == 2);
-    assert(e.trades[0].price == 100 && e.trades[0].qty == 5);
-    assert(e.trades[1].price == 99 && e.trades[1].qty == 3);
-    assert(e.trades[0].sell_id == m && e.trades[1].sell_id == m);
-    assert(e.book.best_ask == NO_ASK);
-    assert(e.book.best_bid == NO_BID);
+    e.cancel(ann);
+ 
+    assert(ord(e, bob).live == 1);
+    assert(ord(e, bob).qty == 3);
+    assert(e.book.best_ask == 102);
 }
  
-static void test_market_order_on_empty_book() {
-    Engine e(16);
-    OrderId m = e.market_buy(5);
-    OrderId n = e.market_sell(5);
- 
-    assert(m != NONE && n != NONE);
-    assert(e.trades.empty());
-    assert(e.book.best_ask == NO_ASK);
-    assert(e.book.best_bid == NO_BID);
-    assert(e.orders.table[m].live == 0);
-}
- 
-static void test_market_buy_partial_takes_only_what_it_needs() {
-    Engine e(16);
-    OrderId a = e.submit_sell(101, 5);
-    OrderId b = e.submit_sell(150, 5);
- 
-    e.market_buy(7);
- 
-    assert(e.orders.table[a].live == 0);
-    assert(e.orders.table[b].live == 1);
-    assert(e.orders.table[b].qty == 3);
-    assert(e.book.best_ask == 150);
-    assert(e.book.best_bid == NO_BID);
-}
- 
-static void test_market_orders_give_slots_back() {
+static void test_stale_cancel_after_fill_does_not_hit_new_order() {
     Engine e(2);
-    for (int i = 0; i < 10; ++i) {
-        assert(e.market_buy(1) != NONE);
-        assert(e.market_sell(1) != NONE);
-    }
+    OrderId ann = e.submit_sell(101, 5);
+    e.submit_buy(101, 5);
+ 
+    OrderId bob   = e.submit_sell(102, 3);
+    OrderId carol = e.submit_sell(103, 2);
+    assert(id_slot(bob) == id_slot(ann) || id_slot(carol) == id_slot(ann));
+ 
+    e.cancel(ann);
+ 
+    assert(ord(e, bob).live == 1);
+    assert(ord(e, carol).live == 1);
+    assert(e.book.best_ask == 102);
+}
+ 
+static void test_cancel_with_the_current_id_still_works() {
+    Engine e(1);
+    OrderId ann = e.submit_sell(101, 5);
+    e.cancel(ann);
+    OrderId bob = e.submit_sell(102, 3);
+ 
+    e.cancel(bob);
+    assert(ord(e, bob).live == 0);
+    assert(e.book.best_ask == NO_ASK);
+}
+ 
+static void test_generation_goes_up_on_every_free() {
+    Engine e(4);
+    OrderId a = e.submit_sell(101, 5);
+    uint32_t g = id_generation(a);
+    e.cancel(a);
+    OrderId b = e.submit_sell(101, 5);
+    assert(id_slot(b) == id_slot(a));
+    assert(id_generation(b) == g + 1);
+    e.cancel(b);
+    OrderId c = e.submit_sell(101, 5);
+    assert(id_generation(c) == g + 2);
 }
  
 int main() {
@@ -440,9 +526,15 @@ int main() {
     test_cancel_bid_side();
     test_cancel_non_best_leaves_best_alone();
     test_cancel_twice_and_bad_ids_do_nothing();
-    test_freed_slot_is_reused();
+    test_freed_slot_is_reused_with_a_new_generation();
     test_table_full();
     test_lowest_and_highest_prices();
+    test_id_packing_round_trip();
+    test_first_id_has_generation_zero();
+    test_stale_cancel_after_cancel_does_not_hit_new_order();
+    test_stale_cancel_after_fill_does_not_hit_new_order();
+    test_cancel_with_the_current_id_still_works();
+    test_generation_goes_up_on_every_free();
     std::cout << "all tests passed\n";
 }
  

@@ -7,8 +7,8 @@ int main(){
    
   Engine e(8);
 
-  OrderId buy = e.submit_buy(100,6);
-  OrderId sell = e.submit_sell(99 , 5);
+  Slot buy = e.submit_buy(100,6);
+  Slot sell = e.submit_sell(99 , 5);
   std::cout<<buy<<"\n";
   std::cout<<sell<<"\n";
   std::cout<<buy;
